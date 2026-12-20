@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.19.6
+
+### Fixed
+- Rooms Card: on a touchscreen (Android, the Companion App, Windows touch) the embedded card's level buttons did nothing, and its zoom and selection buttons were caught the same way. The 2.13.2 guard that swallows the compatibility click after a tap on the model also took taps on those overlay buttons for model taps. Only a tap on the model's canvas counts as a model tap now. ([#2](https://github.com/FortranFour/floor3dx-card/issues/2))
+
 ## 2.19.5
 
 ### Added

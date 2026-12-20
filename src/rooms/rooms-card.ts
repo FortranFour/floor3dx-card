@@ -524,6 +524,9 @@ export class Floor3dxRoomsCard extends HTMLElement {
       const d = this._down; this._down = null;
       if (!d || Math.abs(e.clientX - d.x) > 8 || Math.abs(e.clientY - d.y) > 8 || Date.now() - d.t > 500) return;
       if (slot.el?._pickMode) return; // the regular editor is picking an object on this model
+      // only a tap on the model's canvas is a tap on the model: the embedded card's own level, zoom and
+      // selection bars sit over it and need their click (the touchend guard below would swallow it)
+      if (!(e.composedPath()[0] instanceof HTMLCanvasElement)) return;
       this._tap(e, slot);
       // the window for the compatibility click starts when the panel the tap opened is on screen
       this._tappedAt = Date.now(); requestAnimationFrame(() => { this._tappedAt = Date.now(); });
