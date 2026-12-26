@@ -43,7 +43,7 @@ JS = r"""async () => {
     }
     return null;
   };
-  const tap = (el, p) => { const h = el._modelHost; h.dispatchEvent(new PointerEvent('pointerdown', {clientX: p.x, clientY: p.y, bubbles: true, pointerType: 'touch'})); h.dispatchEvent(new PointerEvent('pointerup', {clientX: p.x, clientY: p.y, bubbles: true, pointerType: 'touch'})); };
+  const tap = (el, p) => { const h = el._slots[0].el._renderer.domElement; /* taps count on the canvas only (2.19.6) */ h.setPointerCapture = h.releasePointerCapture = () => {}; h.dispatchEvent(new PointerEvent('pointerdown', {clientX: p.x, clientY: p.y, bubbles: true, composed: true, pointerType: 'touch'})); h.dispatchEvent(new PointerEvent('pointerup', {clientX: p.x, clientY: p.y, bubbles: true, composed: true, pointerType: 'touch'})); };
 
   // 1. a lamp object that can be hit: the first non-floor, non-wall mesh the camera sees
   const el = document.createElement('floor3dx-rooms-card'); el.preview = true;

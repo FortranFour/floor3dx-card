@@ -21,6 +21,8 @@ every load, with one decode worker and with four. The file's docstring explains 
 
 `test_touch.py` checks taps on phones: a `touchstart` (a TouchEvent has no offsetX/offsetY) runs no action, while a double-click on a camera's object opens its more-info and one elsewhere does not. In three.js r186 a ray cast from NaN coordinates reports every triangle of every object as hit (r130: none), so from 2.0 to 2.3.1 every tap anywhere on a card on iOS ran the default action of whatever object came first.
 
+`test_hidden_rooms.py` checks rooms on hidden objects (a `hide` row, a level off): no pin, no tint, taps reach the floor below. `test_overlay_order.py` checks what is on top of what: panel over the selected pin, menus and messages over the panel. Taps in the tests go to the canvas: since 2.19.6 the Rooms Card counts no others.
+
 `test_wall_seal.py` checks `wall_seal` on the demo's walls (longer by the seal at each end, nothing else changed, own geometry per wall) and that a card rebuilt with another `look` rebuilds its edge lines.
 
 ## Reference renders across versions

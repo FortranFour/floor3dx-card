@@ -62,9 +62,9 @@ JS = r"""async ([theme]) => {
     const hits = el._embedded._getintersect({offsetX: sx - rect.left, offsetY: sy - rect.top}); if (hits.length && hits[0].object.name === target.floors[0]) { x = sx; y = sy; found = true; } };
   outer: for (const dx of [0, 40, -40, 80, -80, 120, -120, 160, -160]) for (const dz of [0, 40, -40, 80, -80, 120, -120, 160, -160]) { tryAt(c0.x + dx, c0.z + dz); if (found) break outer; }
   out.tapFound = found;
-  const pd = new PointerEvent('pointerdown', {clientX: x, clientY: y, bubbles: true, pointerType: 'touch'});
-  const pu = new PointerEvent('pointerup', {clientX: x, clientY: y, bubbles: true, pointerType: 'touch'});
-  el._modelHost.dispatchEvent(pd); el._modelHost.dispatchEvent(pu);
+  const pd = new PointerEvent('pointerdown', {clientX: x, clientY: y, bubbles: true, composed: true, pointerType: 'touch'});
+  const pu = new PointerEvent('pointerup', {clientX: x, clientY: y, bubbles: true, composed: true, pointerType: 'touch'});
+  const tapped = el._slots[0].el._renderer.domElement; tapped.setPointerCapture = tapped.releasePointerCapture = () => {}; /* a simulated pointer cannot be captured */ tapped.dispatchEvent(pd); tapped.dispatchEvent(pu); // taps count on the canvas only (2.19.6)
   await new Promise(r => setTimeout(r, 200));
   out.selected = el._room; out.target = target.id;
   out.panel = !!el.shadowRoot.querySelector('.panel');
@@ -76,6 +76,7 @@ JS = r"""async ([theme]) => {
   out.selectedTint = el._tints.some(t => t.room.id === target.id && t.mesh.visible && t.mesh.material.opacity >= 0.5);
   // 4. a control in the panel calls the service
   const toggle = el.shadowRoot.querySelector('.tile button[data-action=toggle]');
+  await new Promise(r => setTimeout(r, 600)); // past the guard on a click right after a tap (2.13.2)
   if (toggle) toggle.click();
   await new Promise(r => setTimeout(r, 100));
   out.calls = calls.map(c => c[0] + '.' + c[1]);

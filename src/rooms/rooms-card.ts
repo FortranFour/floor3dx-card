@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { weatherKind } from '../daylight';
 import { THEMES, RoomsTheme, themeOf, stageOfCard, rgb } from './themes';
-import { Room, RoomEntity, RoomIndex, suggestRooms, floorCandidates, slug } from './rooms';
+import { Room, RoomEntity, RoomIndex, isShown, suggestRooms, floorCandidates, slug } from './rooms';
 import { Tiles, TilesHost, CSS_TILES, isOn, esc, domainOf, titleCase, icon, ACTIVE_DOMAINS, OFFABLE } from './tiles';
 import { tokenRoles } from './references';
 
@@ -76,7 +76,7 @@ const STYLE = `
 .pin[aria-pressed=true] .pn,.pin.hover .pn,:host(.labels) .pin .pn{display:inline}
 .pin[hidden]{display:none}
 .pin .count{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;border-radius:8px;background:rgb(var(--f3r-on));color:#1b1b1b;font-size:10px;line-height:16px;text-align:center;padding:0 4px;font-weight:600}
-.panel{position:absolute;top:60px;right:14px;max-height:calc(100% - 74px);width:min(340px,calc(100% - 28px));display:flex;flex-direction:column;border-radius:18px;background:var(--f3r-panel);-webkit-backdrop-filter:blur(var(--f3r-blur));backdrop-filter:blur(var(--f3r-blur));border:1px solid var(--f3r-line);box-shadow:0 10px 40px rgba(0,0,0,.25);overflow:hidden;animation:f3r-in .18s ease}
+.panel{position:absolute;z-index:2;top:60px;right:14px;max-height:calc(100% - 74px);width:min(340px,calc(100% - 28px));display:flex;flex-direction:column;border-radius:18px;background:var(--f3r-panel);-webkit-backdrop-filter:blur(var(--f3r-blur));backdrop-filter:blur(var(--f3r-blur));border:1px solid var(--f3r-line);box-shadow:0 10px 40px rgba(0,0,0,.25);overflow:hidden;animation:f3r-in .18s ease}
 @keyframes f3r-in{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
 :host(.narrow) .panel{top:auto;left:10px;right:10px;bottom:10px;width:auto;max-height:58%;animation-name:f3r-up}
 .panel.still{animation:none}
@@ -113,11 +113,11 @@ const STYLE = `
 ${CSS_TILES}
 .foot{flex:none;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 12px 12px}.quiet{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:4px 12px;border:1px solid var(--f3r-line);border-radius:11px;background:transparent;color:var(--f3r-muted);font-size:12px}.quiet ha-icon{width:16px;height:16px;--mdc-icon-size:16px}
 .empty{padding:14px;color:var(--f3r-muted);font-size:13px;line-height:1.5}
-.toast{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);max-width:calc(100% - 32px);border:1px solid var(--f3r-line);border-radius:14px;background:var(--f3r-panel);-webkit-backdrop-filter:blur(var(--f3r-blur));backdrop-filter:blur(var(--f3r-blur));padding:10px 16px;font-size:13px}
+.toast{position:absolute;z-index:4;bottom:18px;left:50%;transform:translateX(-50%);max-width:calc(100% - 32px);border:1px solid var(--f3r-line);border-radius:14px;background:var(--f3r-panel);-webkit-backdrop-filter:blur(var(--f3r-blur));backdrop-filter:blur(var(--f3r-blur));padding:10px 16px;font-size:13px}
 .hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);padding:6px 12px;border-radius:12px;background:var(--f3r-panel);color:var(--f3r-muted);font-size:12px;pointer-events:none}
 `;
 
-interface Tint { mesh: THREE.Mesh; room: Room }
+interface Tint { mesh: THREE.Mesh; room: Room; floor: THREE.Object3D }
 /** One model of the card: its embedded floor3dx card, the rooms on it and their tints. */
 interface Slot {
   id: string;
@@ -305,6 +305,7 @@ export class Floor3dxRoomsCard extends HTMLElement {
     this._hass = hass;
     if (!old || old.connection !== hass?.connection) this._syncTemplates();
     this._slots.forEach((s) => { if (s.el) s.el.hass = hass; });
+    if (this._hiddenChanged()) { this._paintTints(); this._placePins(); } // a hide or show row just acted (the models above apply it at once)
     if (!old || this._roomEntities().some((id) => old.states[id] !== hass.states[id])) { this._paintTints(); this._request(); }
   }
   get hass(): any { return this._hass; }
@@ -595,7 +596,7 @@ export class Floor3dxRoomsCard extends HTMLElement {
           mesh.layers.mask = m.layers.mask;
           mesh.visible = false;
           scene.add(mesh);
-          slot.tints.push({ mesh, room });
+          slot.tints.push({ mesh, room, floor: m });
         });
       }
     }
@@ -617,6 +618,7 @@ export class Floor3dxRoomsCard extends HTMLElement {
         else if (t.room.id === this._hover) { visible = true; opacity = 0.25; color = accent; }
         else if (tintOn && on.has(t.room.id)) { visible = true; opacity = 0.4; color = amber; }
         else if (roomColors && t.room.color) { visible = true; opacity = 0.35; color = new THREE.Color(t.room.color); }
+        if (visible && !isShown(t.floor)) visible = false; // no tint floating where a hidden floor would be
         const order = t.room.id === this._room ? 50 : t.room.id === this._hover ? 51 : 52;
         if (t.mesh.visible !== visible || mat.opacity !== opacity || (color && !mat.color.equals(color)) || t.mesh.renderOrder !== order) {
           t.mesh.visible = visible; mat.opacity = opacity; if (color) mat.color.copy(color); t.mesh.renderOrder = order; changed = true;
@@ -785,7 +787,16 @@ export class Floor3dxRoomsCard extends HTMLElement {
     };
     this._pinFrame = requestAnimationFrame(step);
   }
+  /** The rooms whose floors are all hidden, as a key: true when it differs from the last look. */
+  private _hiddenKey = '';
+  private _hiddenChanged(): boolean {
+    const key = this._slots.map((s) => (s.index ? s.index.rooms.filter((r) => s.index!.hidden(r)).map((r) => r.id).join() : '')).join('|');
+    if (key === this._hiddenKey) return false;
+    this._hiddenKey = key;
+    return true;
+  }
   private _placePins(): void {
+    if (this._hiddenChanged()) this._paintTints(); // a level button
     const layer = this._ui.querySelector('.pins') as HTMLElement | null;
     if (!layer) return;
     const host = this.getBoundingClientRect();
@@ -793,7 +804,7 @@ export class Floor3dxRoomsCard extends HTMLElement {
     for (const pin of Array.from(layer.children) as HTMLElement[]) {
       const room = (this._config.rooms as Room[]).find((r) => r.id === pin.dataset.room);
       const slot = this._slotOf(room), el = slot?.el;
-      if (!room || !slot || !el || !el._camera || !el._renderer || !slot.index || slot.host.hidden) { pin.hidden = true; continue; }
+      if (!room || !slot || !el || !el._camera || !el._renderer || !slot.index || slot.host.hidden || slot.index.hidden(room)) { pin.hidden = true; continue; }
       const rect = (el._renderer.domElement as HTMLCanvasElement).getBoundingClientRect();
       const c = slot.index.centre(room, el._scene);
       if (!c || !rect.width) { pin.hidden = true; continue; }
@@ -814,7 +825,8 @@ export class Floor3dxRoomsCard extends HTMLElement {
     // nothing to hit until the model is in (a hover while it loads reached the raycaster with no objects)
     if (!el || !el._renderer || !el._modelready || typeof el._getintersect !== 'function') return [];
     const rect = el._renderer.domElement.getBoundingClientRect();
-    try { return el._getintersect({ offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top }) || []; } catch (_) { return []; }
+    // three.js hits invisible objects too: a hidden storey must not take the taps meant for the one below
+    try { return ((el._getintersect({ offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top }) || []) as THREE.Intersection[]).filter((h) => isShown(h.object)); } catch (_) { return []; }
   }
   private _roomAt(hits: THREE.Intersection[], slot: Slot): Room | undefined {
     if (!slot.index || !hits.length) return undefined;
@@ -825,7 +837,7 @@ export class Floor3dxRoomsCard extends HTMLElement {
     const first = floorRoom(hits[0]);
     if (first) return first;
     if (/^wall/i.test(hits[0].object.name)) for (const h of hits.slice(1, 6)) { const r = floorRoom(h); if (r) return r; }
-    return slot.index.roomAt(hits[0].point.x, hits[0].point.z, 0.03);
+    return slot.index.roomAt(hits[0].point.x, hits[0].point.z, 0.03, true);
   }
   /** The embedded card's entity row whose object was hit, if its double tap would act on it. */
   private _boundRow(slot: Slot, hits: THREE.Intersection[]): any | null {

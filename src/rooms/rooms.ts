@@ -103,29 +103,44 @@ function resolve(scene: THREE.Object3D, ref: string, groups: Record<string, stri
   return list.map((n) => scene.getObjectByName(n)).filter(Boolean) as THREE.Object3D[];
 }
 
+/** Whether an object is drawn: neither it nor a parent (its level) is hidden. */
+export function isShown(o: THREE.Object3D): boolean {
+  for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false;
+  return true;
+}
+
 /** Rooms and the point-in-room test for a set of rooms, built once per model. */
 export class RoomIndex {
-  private tris: number[][][];
+  private floors: { object: THREE.Object3D; tris: number[][] }[][];
   private span: number;
   constructor(scene: THREE.Object3D, public rooms: Room[]) {
-    this.tris = rooms.map((r) => (r.floors || []).flatMap((f) => floorTriangles(scene.getObjectByName(f))));
+    this.floors = rooms.map((r) => (r.floors || []).flatMap((f) => { const object = scene.getObjectByName(f); return object ? [{ object, tris: floorTriangles(object) }] : []; }));
     const size = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3());
     this.span = Math.max(size.x, size.z) || 1;
   }
-  /** The room whose floor the point (x, z) is on, or the nearest within `reach` of the plan's span. */
-  roomAt(x: number, z: number, reach = 0.02): Room | undefined {
+  /** Whether a room is hidden: it has floor objects and none of them is drawn (a `hide` row, a level off). */
+  hidden(room: Room): boolean {
+    const floors = this.floors[this.rooms.findIndex((r) => r.id === room.id)];
+    return !!floors?.length && !floors.some((f) => isShown(f.object));
+  }
+  /** The room whose floor the point (x, z) is on, or the nearest within `reach` of the plan's span. The
+   *  test is on the plan, blind to height: `shownOnly` keeps a hidden storey out of the one below it. */
+  roomAt(x: number, z: number, reach = 0.02, shownOnly = false): Room | undefined {
     let best = -1, bestDist = this.span * reach;
-    this.tris.forEach((list, i) => {
+    this.floors.forEach((floors, i) => {
+      const list = floors.filter((f) => !shownOnly || isShown(f.object)).flatMap((f) => f.tris);
       if (!list.length) return;
       const d = distanceToFloor(list, x, z);
       if (d < bestDist) { bestDist = d; best = i; }
     });
     return best >= 0 ? this.rooms[best] : undefined;
   }
-  /** Centre of a room's floor, world space. */
+  /** Centre of a room's floor, world space; of the part that is drawn when some of it is hidden. */
   centre(room: Room, scene: THREE.Object3D): THREE.Vector3 | null {
     const box = new THREE.Box3();
-    (room.floors || []).forEach((f) => { const o = scene.getObjectByName(f); if (o) box.expandByObject(o); });
+    const floors = (room.floors || []).map((f) => scene.getObjectByName(f)).filter(Boolean) as THREE.Object3D[];
+    const shown = floors.filter(isShown);
+    (shown.length ? shown : floors).forEach((o) => box.expandByObject(o));
     return box.isEmpty() ? null : box.getCenter(new THREE.Vector3());
   }
 }

@@ -22,12 +22,13 @@ JS = r"""async () => {
   const centre = THREE_Box.getCenter(c._camera.position.clone()).applyMatrix4(floor.matrixWorld);
   const p = centre.clone().project(c._camera); const rect = c._renderer.domElement.getBoundingClientRect();
   const x = rect.left + (p.x + 1) / 2 * rect.width, y = rect.top + (1 - p.y) / 2 * rect.height;
-  const host = slot.host;
+  const host = c._renderer.domElement; // taps count on the canvas only (2.19.6)
+  host.setPointerCapture = host.releasePointerCapture = () => {}; // a simulated pointer cannot be captured
   const out = {x: Math.round(x), y: Math.round(y)};
   // a touch tap: pointerdown/up (touch), touchend, then — as iOS does ~50 ms later — the compatibility click on whatever is under the finger
-  host.dispatchEvent(new PointerEvent('pointerdown', {clientX: x, clientY: y, pointerType: 'touch', bubbles: true}));
-  host.dispatchEvent(new PointerEvent('pointerup', {clientX: x, clientY: y, pointerType: 'touch', bubbles: true}));
-  const te = new Event('touchend', {bubbles: true, cancelable: true}); host.dispatchEvent(te); out.touchendCancelled = te.defaultPrevented;
+  host.dispatchEvent(new PointerEvent('pointerdown', {clientX: x, clientY: y, pointerType: 'touch', bubbles: true, composed: true}));
+  host.dispatchEvent(new PointerEvent('pointerup', {clientX: x, clientY: y, pointerType: 'touch', bubbles: true, composed: true}));
+  const te = new Event('touchend', {bubbles: true, composed: true, cancelable: true}); host.dispatchEvent(te); out.touchendCancelled = te.defaultPrevented;
   // the compatibility click follows the touch at once (iOS: within the same input sequence); the
   // panel is already rendered synchronously by the tap, so the click lands on its first tile
   await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r)); out.room = el._room; out.sinceTap = Date.now() - el._tappedAt;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.19.7
+
+### Fixed
+- Rooms Card: a room whose floor objects are all hidden (a `type3d: hide` or `show` row, a level switched off, `hide_objects`) has no pin, no floor tint and takes no taps; it stays in the *Rooms* list. Taps and hover go through hidden objects to what is visible, and a tap on furniture or a wall no longer finds the hidden room above it on the plan. Pins follow as soon as the hide row acts. Reported by @keithwiggins. ([#3](https://github.com/FortranFour/floor3dx-card/issues/3)) Harness: `test_hidden_rooms.py`.
+- Rooms Card: the selected room's pin no longer draws over the open room panel on a narrow card. The panel stays under the menus, and messages stay above the panel. Found and first fixed by @haimn. ([#4](https://github.com/FortranFour/floor3dx-card/pull/4)) Harness: `test_overlay_order.py`.
+
 ## 2.19.6
 
 ### Fixed
